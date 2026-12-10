@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7fc">
+  <title>Taskboard — Your personal workspace</title>
+  <link rel="icon" href="/assets/taskboard.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/app.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="icon-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.3"/><rect x="14" y="4" width="6" height="6" rx="1.3"/><rect x="4" y="14" width="6" height="6" rx="1.3"/><rect x="14" y="14" width="6" height="6" rx="1.3"/></symbol>
+    <symbol id="icon-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+    <symbol id="icon-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="5.8"/><path d="m15 15 4 4"/></symbol>
+    <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m14 6 4 4M5 19l4-.8L20 7a1.5 1.5 0 0 0 0-2l-1-1a1.5 1.5 0 0 0-2 0L6 15z"/></symbol>
+    <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6"/></symbol>
+    <symbol id="icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/></symbol>
+    <symbol id="icon-logout" viewBox="0 0 24 24"><path d="M10 17v3H4V4h6v3m0 5h10m-4-4 4 4-4 4"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <p class="boot" id="boot-message" role="status">Opening Taskboard…</p>
+  <noscript><p class="boot">Enable JavaScript to use the Taskboard dashboard.</p></noscript>
+
+  <main id="auth-view" class="auth-layout" hidden>
+    <aside class="auth-story">
+      <span class="wordmark"><span class="brand-icon"><svg><use href="#icon-check"/></svg></span>Taskboard</span>
+      <div class="story-content">
+        <span class="eyebrow">YOUR PERSONAL WORKSPACE</span>
+        <h1>Make room for<br>what matters.</h1>
+        <p>Capture what’s on your mind, see what’s next, and give every finished task its little victory.</p>
+        <div class="preview" aria-hidden="true">
+          <div class="preview-header"><strong>Today’s focus</strong><span>2 of 3 done</span></div>
+          <div class="preview-progress"><span></span></div>
+          <div class="preview-row"><span class="preview-check">✓</span> Plan the week</div>
+          <div class="preview-row"><span class="preview-check">✓</span> Clear my inbox</div>
+          <div class="preview-row"><span class="preview-check pending"></span> Make time for a walk</div>
+        </div>
+      </div>
+      <span class="story-footer">A little more organized, one task at a time.</span>
+    </aside>
+
+    <section class="auth-panel" aria-labelledby="auth-heading">
+      <div class="auth-content">
+        <span class="wordmark mobile-brand"><span class="brand-icon"><svg><use href="#icon-check"/></svg></span>Taskboard</span>
+        <div class="segmented auth-switch" aria-label="Account access">
+          <button type="button" id="login-tab" aria-pressed="true">Log in</button>
+          <button type="button" id="register-tab" aria-pressed="false">Sign up</button>
+        </div>
+        <h2 id="auth-heading">Welcome back</h2>
+        <p class="muted" id="auth-description">Log in to pick up where you left off.</p>
+        <p id="auth-error" class="message error" role="alert" hidden></p>
+        <p id="auth-success" class="message success" role="status" hidden></p>
+        <form id="login-form" class="fields">
+          <label>Username or email<input name="identifier" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+          <div id="login-method" hidden>
+            <label for="login-method-select">Log in using</label>
+            <select id="login-method-select" name="method">
+              <option value="">Choose username or email</option>
+              <option value="username">Username</option>
+              <option value="email">Email</option>
+            </select>
+          </div>
+          <div class="login-password">
+            <label for="login-password">Password</label>
+            <button id="forgot-password" class="text-button" type="button">Forgot password?</button>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+          </div>
+          <button class="button primary full" type="submit">Log in</button>
+        </form>
+        <form id="register-form" class="fields" hidden>
+          <label>Full name<input name="name" autocomplete="name" maxlength="120" required></label>
+          <label>Email<input name="email" type="email" autocomplete="email" required></label>
+          <label>Username<input name="username" autocomplete="username" maxlength="64" required></label>
+          <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+          <button class="button primary full" type="submit">Create account</button>
+        </form>
+        <div id="google-auth">
+          <div class="divider"><span>or continue with</span></div>
+          <button id="google-placeholder" class="google-placeholder" type="button" aria-describedby="google-signin-message" disabled>
+            <img src="/assets/google-g.svg" width="20" height="20" alt=""> Sign in with Google
+          </button>
+          <div class="google-button" id="google-signin-button"></div>
+          <p class="muted small" id="google-signin-message" role="status">Checking Google sign-in…</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <span class="wordmark"><span class="brand-icon"><svg><use href="#icon-check"/></svg></span>Taskboard</span>
+      <div class="sidebar-content">
+        <p class="eyebrow sidebar-label">WORKSPACE</p>
+        <div class="nav-current"><svg><use href="#icon-grid"/></svg> My tasks</div>
+      </div>
+      <div class="sidebar-footer">
+        <button class="profile-button" id="open-account" type="button" aria-label="Account settings">
+          <span class="avatar" id="profile-initials"></span>
+          <span class="profile-text"><strong id="profile-name"></strong><small>Account settings</small></span>
+          <svg><use href="#icon-user"/></svg>
+        </button>
+        <button class="logout-button" id="logout" type="button"><svg><use href="#icon-logout"/></svg> Log out</button>
+      </div>
+    </aside>
+
+    <main class="dashboard">
+      <header class="dashboard-header">
+        <div>
+          <div class="eyebrow dashboard-label">PERSONAL WORKSPACE</div>
+          <h1>My tasks</h1>
+          <p class="muted" id="greeting"></p>
+        </div>
+        <button class="button primary" id="new-task" type="button"><svg><use href="#icon-plus"/></svg> New task</button>
+      </header>
+
+      <section class="stats" aria-label="Task totals">
+        <div class="stat"><span class="stat-icon violet"><svg><use href="#icon-list"/></svg></span><div><span>Total tasks</span><strong id="total-count">—</strong></div></div>
+        <div class="stat"><span class="stat-icon amber"><svg><use href="#icon-clock"/></svg></span><div><span>Open</span><strong id="open-count">—</strong></div></div>
+        <div class="stat"><span class="stat-icon green"><svg><use href="#icon-done"/></svg></span><div><span>Completed</span><strong id="completed-count">—</strong></div></div>
+      </section>
+
+      <section class="task-panel" aria-labelledby="tasks-heading">
+        <header class="panel-header">
+          <h2 id="tasks-heading">Task list</h2>
+          <div class="task-toolbar">
+            <div class="segmented filters" aria-label="Filter tasks">
+              <button type="button" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" data-filter="open" aria-pressed="false">Open</button>
+              <button type="button" data-filter="completed" aria-pressed="false">Completed</button>
+            </div>
+            <label class="search"><svg><use href="#icon-search"/></svg><input id="task-search" type="search" aria-label="Search tasks by title" placeholder="Search tasks…"></label>
+          </div>
+        </header>
+        <p id="workspace-error" class="message error" role="alert" hidden></p>
+        <div class="list-state" id="list-state" role="status" hidden>
+          <span class="stat-icon violet"><svg><use href="#icon-list"/></svg></span>
+          <strong id="list-heading"></strong>
+          <p class="muted" id="list-detail"></p>
+          <button class="button secondary" id="retry-tasks" type="button" hidden>Retry</button>
+        </div>
+        <ul id="task-list" class="task-list" aria-label="Tasks"></ul>
+      </section>
+    </main>
+  </div>
+
+  <template id="task-row">
+    <li class="task-row">
+      <button class="task-check" type="button"><svg><use href="#icon-check"/></svg></button>
+      <div class="task-text"><strong class="task-title"></strong><p class="task-description"></p></div>
+      <span class="task-badge"></span>
+      <div class="task-actions">
+        <button class="icon-button edit-task" type="button" title="Edit task"><svg><use href="#icon-edit"/></svg></button>
+        <button class="icon-button delete-task" type="button" title="Delete task"><svg><use href="#icon-trash"/></svg></button>
+      </div>
+    </li>
+  </template>
+
+  <dialog id="task-dialog" aria-labelledby="task-dialog-heading">
+    <form id="task-form" class="fields">
+      <div class="dialog-heading"><h2 id="task-dialog-heading">New task</h2><button class="icon-button" type="button" data-close aria-label="Close"><svg><use href="#icon-close"/></svg></button></div>
+      <p class="message error" id="task-error" role="alert" hidden></p>
+      <label>Title<input name="title" maxlength="160" required autofocus></label>
+      <label>Description <span class="muted">(optional)</span><textarea name="description" rows="4" maxlength="5000"></textarea></label>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close>Cancel</button><button class="button primary" type="submit">Save task</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-heading">
+    <form id="delete-form" class="fields">
+      <div class="dialog-heading"><h2 id="delete-heading">Delete task?</h2><button class="icon-button" type="button" data-close aria-label="Close"><svg><use href="#icon-close"/></svg></button></div>
+      <p class="muted" id="delete-description"></p>
+      <p class="message error" id="delete-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close autofocus>Cancel</button><button class="button danger" type="submit">Delete task</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="account-dialog" aria-labelledby="account-heading">
+    <div class="fields">
+      <div class="dialog-heading"><h2 id="account-heading">Account settings</h2><button class="icon-button" type="button" data-close aria-label="Close"><svg><use href="#icon-close"/></svg></button></div>
+      <p class="muted" id="account-identity"></p>
+      <p class="message error" id="account-error" role="alert" hidden></p>
+      <div>
+        <h3>Google sign-in</h3>
+        <p class="muted small" id="account-google-status" role="status"></p>
+      </div>
+      <label id="link-password-field" hidden>Current password<input id="link-password" type="password" autocomplete="current-password" required></label>
+      <div id="set-password-fields" class="fields" hidden>
+        <h3>Set a password</h3>
+        <label>New Taskboard password<input id="set-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <label>Confirm new password<input id="set-password-confirmation" type="password" autocomplete="new-password" required></label>
+      </div>
+      <div class="google-button" id="account-google-button"></div>
+    </div>
+  </dialog>
+
+  <dialog id="username-dialog" aria-labelledby="username-heading">
+    <form id="username-form" class="fields">
+      <div class="dialog-heading"><h2 id="username-heading">Choose a username</h2><button class="icon-button" type="button" data-close aria-label="Close"><svg><use href="#icon-close"/></svg></button></div>
+      <p class="muted">This will be your username on Taskboard.</p>
+      <p class="message error" id="username-error" role="alert" hidden></p>
+      <label>Username<input name="username" autocomplete="username" maxlength="64" required autofocus></label>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close>Cancel</button><button class="button primary" type="submit">Create account</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="forgot-dialog" aria-labelledby="forgot-heading">
+    <form id="forgot-form" class="fields">
+      <div class="dialog-heading"><h2 id="forgot-heading">Forgot your password?</h2><button class="icon-button" type="button" data-close aria-label="Close"><svg><use href="#icon-close"/></svg></button></div>
+      <p class="muted">Enter the email address you used to create your account.</p>
+      <p class="message error" id="forgot-error" role="alert" hidden></p>
+      <label>Email<input name="email" type="email" autocomplete="email" required autofocus></label>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close>Cancel</button><button class="button primary" type="submit">Send reset link</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="reset-dialog" aria-labelledby="reset-heading">
+    <form id="reset-form" class="fields">
+      <div class="dialog-heading"><h2 id="reset-heading">Choose a new password</h2><button class="icon-button" type="button" data-close aria-label="Close"><svg><use href="#icon-close"/></svg></button></div>
+      <p class="message error" id="reset-error" role="alert" hidden></p>
+      <label>New password<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required autofocus></label>
+      <label>Confirm new password<input name="confirmation" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close>Cancel</button><button class="button primary" type="submit">Reset password</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

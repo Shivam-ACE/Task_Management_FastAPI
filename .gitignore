@@ -13,6 +13,12 @@ env/
 .env.*
 !.env.example
 
+# Local development database
+taskboard.db
+taskboard.db-journal
+taskboard.db-shm
+taskboard.db-wal
+
 # IDEs
 .vscode/
 .idea/

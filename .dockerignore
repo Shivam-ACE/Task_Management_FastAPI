@@ -1,7 +1,10 @@
 .env
+.env.*
+.git/
+.venv/
 env/
 venv/
-__pycache__/
-*.pyc
-.git/
-.gitignore
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+taskboard.db*
