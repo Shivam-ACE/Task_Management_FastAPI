@@ -11,3 +11,6 @@ class TaskModel(Base):
     description = Column(String)
     is_completed = Column(Boolean, default=False)
     user_id = Column(Integer, ForeignKey("user_table.id", ondelete="CASCADE"), index=True)
+    project_id = Column(
+        Integer, ForeignKey("projects.id", name="fk_user_tasks_project_id", ondelete="SET NULL"), index=True,
+    )

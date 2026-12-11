@@ -12,6 +12,7 @@ env/
 .env
 .env.*
 !.env.example
+.vercel/
 
 # Local development database
 taskboard.db

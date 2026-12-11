@@ -5,6 +5,7 @@ from sqlalchemy import pool
 
 from src.utils.settings import settings
 from src.utils.db import Base
+from src.projects.models import ProjectModel
 from src.user.models import UserModel
 from src.tasks.models import TaskModel
 

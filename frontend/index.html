@@ -129,6 +129,17 @@
       <section class="task-panel" aria-labelledby="tasks-heading">
         <header class="panel-header">
           <h2 id="tasks-heading">Task list</h2>
+          <div class="project-bar">
+            <div class="project-picker">
+              <label for="project-filter">Projects</label>
+              <select id="project-filter"></select>
+            </div>
+            <div class="project-actions">
+              <button type="button" class="button secondary" id="new-project"><svg><use href="#icon-plus"/></svg> New project</button>
+              <button type="button" class="button secondary" id="rename-project" hidden>Rename</button>
+              <button type="button" class="button secondary" id="delete-project" hidden>Delete project</button>
+            </div>
+          </div>
           <div class="task-toolbar">
             <div class="segmented filters" aria-label="Filter tasks">
               <button type="button" data-filter="all" aria-pressed="true">All</button>
@@ -153,7 +164,9 @@
   <template id="task-row">
     <li class="task-row">
       <button class="task-check" type="button"><svg><use href="#icon-check"/></svg></button>
-      <div class="task-text"><strong class="task-title"></strong><p class="task-description"></p></div>
+      <div class="task-text">
+        <strong class="task-title"></strong><p class="task-description"></p><small class="task-project" hidden></small>
+      </div>
       <span class="task-badge"></span>
       <div class="task-actions">
         <button class="icon-button edit-task" type="button" title="Edit task"><svg><use href="#icon-edit"/></svg></button>
@@ -168,6 +181,7 @@
       <p class="message error" id="task-error" role="alert" hidden></p>
       <label>Title<input name="title" maxlength="160" required autofocus></label>
       <label>Description <span class="muted">(optional)</span><textarea name="description" rows="4" maxlength="5000"></textarea></label>
+      <label>Project<select id="task-project" name="project_id"></select></label>
       <div class="dialog-actions"><button class="button secondary" type="button" data-close>Cancel</button><button class="button primary" type="submit">Save task</button></div>
     </form>
   </dialog>
@@ -178,6 +192,24 @@
       <p class="muted" id="delete-description"></p>
       <p class="message error" id="delete-error" role="alert" hidden></p>
       <div class="dialog-actions"><button class="button secondary" type="button" data-close autofocus>Cancel</button><button class="button danger" type="submit">Delete task</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="project-dialog" aria-labelledby="project-heading">
+    <form id="project-form" class="fields">
+      <div class="dialog-heading"><h2 id="project-heading">New project</h2><button class="icon-button" type="button" data-close aria-label="Close"><svg><use href="#icon-close"/></svg></button></div>
+      <p class="message error" id="project-error" role="alert" hidden></p>
+      <label>Project name<input name="name" maxlength="100" required autofocus></label>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close>Cancel</button><button class="button primary" type="submit">Save project</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-project-dialog" aria-labelledby="delete-project-heading">
+    <form id="delete-project-form" class="fields">
+      <div class="dialog-heading"><h2 id="delete-project-heading">Delete project?</h2><button class="icon-button" type="button" data-close aria-label="Close"><svg><use href="#icon-close"/></svg></button></div>
+      <p class="muted" id="delete-project-description"></p>
+      <p class="message error" id="delete-project-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close autofocus>Cancel</button><button class="button danger" type="submit">Delete project</button></div>
     </form>
   </dialog>
 

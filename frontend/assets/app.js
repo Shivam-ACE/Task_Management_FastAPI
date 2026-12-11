@@ -11,6 +11,11 @@ const forgotForm = $("#forgot-form");
 const resetForm = $("#reset-form");
 const taskDialog = $("#task-dialog");
 const deleteDialog = $("#delete-dialog");
+const projectDialog = $("#project-dialog");
+const deleteProjectDialog = $("#delete-project-dialog");
+const projectForm = $("#project-form");
+const projectFilter = $("#project-filter");
+const taskProject = $("#task-project");
 const accountDialog = $("#account-dialog");
 const usernameDialog = $("#username-dialog");
 const forgotDialog = $("#forgot-dialog");
@@ -21,9 +26,12 @@ const filterButtons = document.querySelectorAll("[data-filter]");
 
 let user = null;
 let tasks = [];
+let projects = [];
+let selectedProject = "all";
 let listStatus = "loading";
 let filter = "all";
 let activeTask = null;
+let activeProject = null;
 let authPending = false;
 let googleCredential = null;
 let googleScript;
@@ -73,9 +81,11 @@ function showMode(signUp) {
 function showAuth(error = "") {
   user = null;
   tasks = [];
+  projects = [];
   taskList.replaceChildren();
   pendingTasks.clear();
   activeTask = null;
+  activeProject = null;
   googleCredential = null;
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
   workspace.hidden = true;
@@ -98,6 +108,8 @@ function showWorkspace(profile) {
   googleRender++;
   user = profile;
   tasks = [];
+  projects = [];
+  selectedProject = "all";
   listStatus = "loading";
   $("#profile-name").textContent = profile.name;
   $("#profile-initials").textContent = profile.name.trim().split(/\s+/).slice(0, 2)
@@ -109,18 +121,23 @@ function showWorkspace(profile) {
   authView.hidden = true;
   $("#boot-message").hidden = true;
   workspace.hidden = false;
-  loadTasks();
+  loadWorkspace();
 }
 
-async function loadTasks() {
+async function loadWorkspace() {
   const session = user;
   listStatus = "loading";
   message("#workspace-error");
   renderTasks();
+  renderProjects();
   try {
-    const result = await api("/tasks/all", { sessionRequired: true });
+    const [taskResult, projectResult] = await Promise.all([
+      api("/tasks/all", { sessionRequired: true }),
+      api("/projects", { sessionRequired: true }),
+    ]);
     if (session !== user) return;
-    tasks = result;
+    tasks = taskResult;
+    projects = projectResult;
     listStatus = "ready";
   } catch (error) {
     if (session !== user) return;
@@ -128,26 +145,51 @@ async function loadTasks() {
     message("#workspace-error", error.message);
   }
   renderTasks();
+  renderProjects();
 }
 
-function visibleTasks() {
+function visibleTasks(scopedTasks) {
   const query = search.value.trim().toLocaleLowerCase();
-  return tasks.filter((task) => {
+  return scopedTasks.filter((task) => {
     if (filter === "open" && task.is_completed) return false;
     if (filter === "completed" && !task.is_completed) return false;
     return task.title.toLocaleLowerCase().includes(query);
   });
 }
 
+function projectOptions() {
+  return [...projects]
+    .sort((first, second) => first.name.localeCompare(second.name))
+    .map((project) => new Option(project.name, String(project.id)));
+}
+
+function renderProjects() {
+  projectFilter.replaceChildren(
+    new Option("All tasks", "all"),
+    new Option("Unassigned", "unassigned"),
+    ...projectOptions(),
+  );
+  projectFilter.value = selectedProject;
+  const ready = listStatus === "ready";
+  projectFilter.disabled = !ready;
+  $("#new-project").disabled = !ready;
+  const selected = ready && projects.some((project) => String(project.id) === selectedProject);
+  $("#rename-project").hidden = !selected;
+  $("#delete-project").hidden = !selected;
+}
+
 function renderTasks() {
   const ready = listStatus === "ready";
-  const completed = tasks.filter((task) => task.is_completed).length;
-  $("#total-count").textContent = ready ? tasks.length : "—";
-  $("#open-count").textContent = ready ? tasks.length - completed : "—";
+  const scoped = selectedProject === "all" ? tasks : tasks.filter((task) =>
+    selectedProject === "unassigned" ? task.project_id === null : String(task.project_id) === selectedProject,
+  );
+  const completed = scoped.filter((task) => task.is_completed).length;
+  $("#total-count").textContent = ready ? scoped.length : "—";
+  $("#open-count").textContent = ready ? scoped.length - completed : "—";
   $("#completed-count").textContent = ready ? completed : "—";
   $("#new-task").disabled = !ready;
 
-  const shown = ready ? visibleTasks() : [];
+  const shown = ready ? visibleTasks(scoped) : [];
   $("#list-state").hidden = shown.length > 0;
   $("#retry-tasks").hidden = listStatus !== "error";
   if (listStatus === "loading") {
@@ -157,9 +199,9 @@ function renderTasks() {
     $("#list-heading").textContent = "Couldn’t load your tasks";
     $("#list-detail").textContent = "Try loading your list again.";
   } else {
-    const filtered = tasks.length > 0;
+    const filtered = scoped.length > 0;
     $("#list-heading").textContent = filtered ? "No matching tasks" : "Your list is clear";
-    $("#list-detail").textContent = filtered ? "Try another search or filter." : "Add a task to get started.";
+    $("#list-detail").textContent = filtered ? "Try another search or filter." : "Add a task to this view to get started.";
   }
 
   const focused = document.activeElement?.closest(".task-row");
@@ -172,6 +214,10 @@ function renderTasks() {
     const description = row.querySelector(".task-description");
     description.textContent = task.description;
     description.hidden = !task.description;
+    const projectLabel = row.querySelector(".task-project");
+    const project = projects.find((entry) => entry.id === task.project_id);
+    projectLabel.textContent = project?.name || "";
+    projectLabel.hidden = !project || selectedProject !== "all";
     row.querySelector(".task-badge").textContent = task.is_completed ? "Completed" : "Open";
     const check = row.querySelector(".task-check");
     check.setAttribute("aria-label", `Completed: ${task.title}`);
@@ -205,6 +251,9 @@ function openTask(task = null) {
     taskForm.elements.title.value = task.title;
     taskForm.elements.description.value = task.description;
   }
+  taskProject.replaceChildren(new Option("Unassigned", ""), ...projectOptions());
+  const projectId = task ? task.project_id : selectedProject;
+  taskProject.value = projects.some((project) => String(project.id) === String(projectId)) ? String(projectId) : "";
   taskDialog.showModal();
 }
 
@@ -251,6 +300,7 @@ taskForm.addEventListener("submit", async (event) => {
   const session = user;
   const editing = activeTask;
   const body = Object.fromEntries(new FormData(taskForm));
+  body.project_id = body.project_id ? Number(body.project_id) : null;
   message("#task-error");
   dialogBusy(taskDialog, true);
   try {
@@ -285,6 +335,80 @@ deleteForm.addEventListener("submit", async (event) => {
     if (session === user) message("#delete-error", error.message);
   } finally {
     dialogBusy(deleteDialog, false);
+  }
+});
+
+function selectProject(project) {
+  selectedProject = project;
+  renderProjects();
+  renderTasks();
+}
+
+function openProject(project = null) {
+  activeProject = project;
+  projectForm.reset();
+  message("#project-error");
+  $("#project-heading").textContent = project ? "Rename project" : "New project";
+  projectForm.elements.namedItem("name").value = project?.name || "";
+  projectDialog.showModal();
+}
+
+projectFilter.addEventListener("change", () => selectProject(projectFilter.value));
+$("#new-project").addEventListener("click", () => openProject());
+$("#rename-project").addEventListener("click", () => {
+  const project = projects.find((entry) => String(entry.id) === selectedProject);
+  if (project) openProject(project);
+});
+$("#delete-project").addEventListener("click", () => {
+  activeProject = projects.find((entry) => String(entry.id) === selectedProject);
+  if (!activeProject) return;
+  message("#delete-project-error");
+  $("#delete-project-description").textContent = `Delete “${activeProject.name}”? Its tasks will be kept under Unassigned.`;
+  deleteProjectDialog.showModal();
+});
+
+projectForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const session = user;
+  const editing = activeProject;
+  const body = Object.fromEntries(new FormData(projectForm));
+  message("#project-error");
+  dialogBusy(projectDialog, true);
+  try {
+    const project = await api(editing ? `/projects/${editing.id}` : "/projects", {
+      method: editing ? "PATCH" : "POST", body, sessionRequired: true,
+    });
+    if (session !== user) return;
+    projects = editing
+      ? projects.map((entry) => entry.id === project.id ? project : entry)
+      : [...projects, project];
+    projectDialog.close();
+    selectProject(String(project.id));
+  } catch (error) {
+    if (session === user) message("#project-error", error.message);
+  } finally {
+    dialogBusy(projectDialog, false);
+  }
+});
+
+$("#delete-project-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const session = user;
+  const id = activeProject.id;
+  message("#delete-project-error");
+  dialogBusy(deleteProjectDialog, true);
+  try {
+    await api(`/projects/${id}`, { method: "DELETE", sessionRequired: true });
+    if (session !== user) return;
+    projects = projects.filter((project) => project.id !== id);
+    tasks = tasks.map((task) => task.project_id === id ? { ...task, project_id: null } : task);
+    deleteProjectDialog.close();
+    selectProject("unassigned");
+    projectFilter.focus();
+  } catch (error) {
+    if (session === user) message("#delete-project-error", error.message);
+  } finally {
+    dialogBusy(deleteProjectDialog, false);
   }
 });
 
@@ -641,7 +765,7 @@ $("#logout").addEventListener("click", async (event) => {
 $("#login-tab").addEventListener("click", () => showMode(false));
 $("#register-tab").addEventListener("click", () => showMode(true));
 $("#new-task").addEventListener("click", () => openTask());
-$("#retry-tasks").addEventListener("click", loadTasks);
+$("#retry-tasks").addEventListener("click", loadWorkspace);
 $("#open-account").addEventListener("click", openAccount);
 accountDialog.addEventListener("close", () => {
   if (user) googleRender++;

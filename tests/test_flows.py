@@ -7,7 +7,7 @@ from unittest.mock import patch
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 
 with patch.dict(os.environ, {
@@ -24,7 +24,7 @@ with patch.dict(os.environ, {
 }):
     from main import app
     from src.user.router import limiter
-    from src.utils.db import get_db
+    from src.utils.db import enable_sqlite_foreign_keys, get_db
     from src.utils.settings import settings
 
 
@@ -38,6 +38,7 @@ class AppTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         database = f"sqlite:///{Path(folder.name, 'taskboard.db').as_posix()}"
         self.engine = create_engine(database)
+        event.listen(self.engine, "connect", enable_sqlite_foreign_keys)
         self.addCleanup(self.engine.dispose)
         with patch.object(settings, "DB_CONNECTION", database):
             command.upgrade(Config("alembic.ini"), "head")
@@ -102,6 +103,57 @@ class AppTest(unittest.TestCase):
             response = self.client.post("/users/login", json={"username": "missing", "password": "incorrect"})
             self.assertEqual(response.status_code, 401)
         self.assertEqual(self.log_in().status_code, 429)
+
+    def test_project_lifecycle_keeps_tasks_and_supports_legacy_task_updates(self):
+        self.register()
+        self.assertEqual(self.log_in().status_code, 200)
+        body = {"title": "Existing task", "description": ""}
+        task = self.client.post("/tasks/create", headers=CSRF, json=body).json()
+        self.assertIsNone(task["project_id"])
+        project = self.client.post("/projects", headers=CSRF, json={"name": "Website"}).json()
+        project_id = project["id"]
+        duplicate = self.client.post("/projects", headers=CSRF, json={"name": "Website"})
+        self.assertEqual(duplicate.status_code, 409)
+
+        task_path = f"/tasks/{task['id']}"
+        result = self.client.patch(task_path, headers=CSRF, json={"project_id": project_id})
+        self.assertEqual(result.json()["project_id"], project_id)
+        result = self.client.put(f"/tasks/update/{task['id']}", headers=CSRF, json={**body, "is_completed": True})
+        self.assertEqual(result.json()["project_id"], project_id)
+        result = self.client.patch(task_path, headers=CSRF, json={"project_id": None})
+        self.assertIsNone(result.json()["project_id"])
+        self.client.patch(task_path, headers=CSRF, json={"project_id": project_id})
+
+        project_path = f"/projects/{project_id}"
+        result = self.client.patch(project_path, headers=CSRF, json={"name": "Website redesign"})
+        self.assertEqual(result.json()["name"], "Website redesign")
+        self.assertEqual(self.client.delete(project_path, headers=CSRF).status_code, 204)
+        remaining_task = self.client.get(task_path).json()
+        self.assertEqual(remaining_task["title"], body["title"])
+        self.assertTrue(remaining_task["is_completed"])
+        self.assertIsNone(remaining_task["project_id"])
+
+    def test_projects_and_assignments_are_private(self):
+        self.register()
+        self.assertEqual(self.log_in().status_code, 200)
+        project_id = self.client.post("/projects", headers=CSRF, json={"name": "Private"}).json()["id"]
+        second_user = {"username": "bob", "email": "bob@example.com"}
+        self.register(**second_user)
+        self.assertEqual(self.client.post(
+            "/users/session", headers=CSRF, json={"username": second_user["username"], "password": ACCOUNT["password"]},
+        ).status_code, 200)
+        self.assertEqual(self.client.get("/projects").json(), [])
+        project_path = f"/projects/{project_id}"
+        self.assertEqual(self.client.patch(project_path, headers=CSRF, json={"name": "Changed"}).status_code, 404)
+        self.assertEqual(self.client.delete(project_path, headers=CSRF).status_code, 404)
+        body = {"title": "Bob's task", "description": ""}
+        self.assertEqual(self.client.post(
+            "/tasks/create", headers=CSRF, json={**body, "project_id": project_id},
+        ).status_code, 404)
+        task = self.client.post("/tasks/create", headers=CSRF, json=body).json()
+        self.assertEqual(self.client.patch(
+            f"/tasks/{task['id']}", headers=CSRF, json={"project_id": project_id},
+        ).status_code, 404)
 
     def test_password_login_accepts_username_or_email(self):
         account = self.register()
@@ -285,6 +337,9 @@ class MigrationTest(unittest.TestCase):
                 with engine.connect() as db:
                     self.assertEqual(db.execute(text("SELECT hashed_password FROM user_table WHERE id=7")).scalar_one(), "old hash")
                     self.assertEqual(db.execute(text("SELECT auth_version FROM user_table WHERE id=7")).scalar_one(), 0)
-                    self.assertEqual(db.execute(text("SELECT user_id, title FROM user_tasks WHERE id=12")).one(), (7, "Keep this"))
+                    self.assertEqual(
+                        db.execute(text("SELECT user_id, title, project_id FROM user_tasks WHERE id=12")).one(),
+                        (7, "Keep this", None),
+                    )
             finally:
                 engine.dispose()

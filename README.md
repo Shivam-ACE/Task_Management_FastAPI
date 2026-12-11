@@ -3,6 +3,7 @@
 A personal task manager with a FastAPI backend and a browser dashboard. FastAPI serves the dashboard and API from the same origin, so no separate frontend build is required.
 
 - Create, edit, complete, reopen, delete, search, and filter your tasks.
+- Organize tasks into named projects, or leave them unassigned. Deleting a project keeps its tasks.
 - Sign in with a username or email and password, or with Google.
 - Use account settings to link Google or add a Taskboard password to a Google account.
 - Request a single-use password reset link by email.
@@ -66,6 +67,7 @@ Configure Gmail app-password credentials and `APP_BASE_URL`, then use **Forgot p
 
 - `/docs` — interactive API documentation
 - `/health` — service health endpoint
+- `/projects` — list and create personal projects; rename or delete by ID. Task create and update requests accept `project_id`; send `null` to unassign a task.
 - `POST /users/login` — returns a JWT. Send it as `Authorization: Bearer <token>` on authenticated API calls.
 
 Run the test suite with:
@@ -81,3 +83,10 @@ The suite uses temporary databases and mocks Google verification and outgoing re
 Run `python -m alembic upgrade head` before serving a new release. The migrations support both empty databases and existing Taskboard databases; an older task with no owner stays unassigned.
 
 On Render, the dashboard and API can run as a single Python web service backed by PostgreSQL. Use `/health` for the health check. Render’s free web services block Gmail’s SMTP port (`587`), so email on the free tier requires an HTTPS email provider integration. The current Gmail SMTP integration can use a paid web service.
+
+### Move to Vercel
+
+1. Import the GitHub repository at [vercel.com/new](https://vercel.com/new), or run `npx vercel@latest login` and `npx vercel@latest link` from the repository. Use the repository root and the FastAPI preset. `main.py` is the entrypoint; no Dockerfile, start command, or `PORT` setting is needed on Vercel.
+2. Set the Production environment variables in Vercel. Reuse the existing **pooled Neon URL** as `DB_CONNECTION` to keep users and tasks. Set `SECRET_KEY`, `ALGORITHM`, `EXP_TIME`, and `SESSION_COOKIE_SECURE=true`. Add `GOOGLE_CLIENT_ID`, the Redis TCP URL, and mail settings if used. Set `APP_BASE_URL` to the final HTTPS origin if password reset email is configured. Use separate credentials and a separate Neon branch when testing preview deployments.
+3. Apply `python -m alembic upgrade head` once against the **direct Neon URL** (use it as `DB_CONNECTION` only for the migration command). Run this before promoting the Vercel deployment. Imports, requests, and preview builds do not run migrations.
+4. Add the final Vercel origin to **Authorized JavaScript origins** in Google Cloud, then verify `/health`, login, projects, and task assignment on Vercel. Verify reset email if configured. Keep Render available until those checks pass.
