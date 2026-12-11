@@ -14,8 +14,11 @@
     <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="icon-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.3"/><rect x="14" y="4" width="6" height="6" rx="1.3"/><rect x="4" y="14" width="6" height="6" rx="1.3"/><rect x="14" y="14" width="6" height="6" rx="1.3"/></symbol>
     <symbol id="icon-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
-    <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
     <symbol id="icon-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="icon-inbox" viewBox="0 0 24 24"><path d="m4 14 3-8h10l3 8v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 14h5l1 2h4l1-2h5"/></symbol>
+    <symbol id="icon-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="icon-spark" viewBox="0 0 24 24"><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="5.8"/><path d="m15 15 4 4"/></symbol>
     <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m14 6 4 4M5 19l4-.8L20 7a1.5 1.5 0 0 0 0-2l-1-1a1.5 1.5 0 0 0-2 0L6 15z"/></symbol>
@@ -96,21 +99,25 @@
   <div id="workspace" class="workspace" hidden>
     <aside class="sidebar" aria-label="Workspace navigation">
       <span class="wordmark"><span class="brand-icon"><svg><use href="#icon-check"/></svg></span>Taskboard</span>
-      <div class="sidebar-content">
+      <nav class="sidebar-content" aria-label="Task views">
         <p class="eyebrow sidebar-label">WORKSPACE</p>
-        <button type="button" class="sidebar-task-link" id="all-tasks" aria-pressed="true"><svg><use href="#icon-grid"/></svg> My tasks</button>
+        <div class="workspace-links">
+          <button type="button" class="sidebar-task-link" data-scope="all" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-grid"/></svg> My tasks</button>
+          <button type="button" class="sidebar-task-link" data-scope="unassigned" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-inbox"/></svg> Unassigned</button>
+        </div>
         <section class="sidebar-projects" aria-label="Projects">
-          <div class="project-picker">
-            <label class="eyebrow" for="project-filter">Projects</label>
+          <div class="project-nav-heading">
+            <h2 class="eyebrow sidebar-label">PROJECTS</h2>
+            <button type="button" class="icon-button sidebar-add" id="new-project" aria-label="New project" title="New project"><svg aria-hidden="true"><use href="#icon-plus"/></svg></button>
+          </div>
+          <ul id="project-list" class="project-list"></ul>
+          <p id="no-projects" class="project-hint" hidden>Group related tasks by creating a project.</p>
+          <div class="mobile-project-picker">
+            <label class="sr-only" for="project-filter">Task view</label>
             <select id="project-filter"></select>
           </div>
-          <div class="project-actions">
-            <button type="button" class="button secondary" id="new-project"><svg><use href="#icon-plus"/></svg> New project</button>
-            <button type="button" class="button secondary" id="rename-project" hidden>Rename</button>
-            <button type="button" class="button secondary" id="delete-project" hidden>Delete project</button>
-          </div>
         </section>
-      </div>
+      </nav>
       <div class="sidebar-footer">
         <button class="profile-button" id="open-account" type="button" aria-label="Account settings">
           <span class="avatar" id="profile-initials"></span>
@@ -122,56 +129,84 @@
     </aside>
 
     <main class="dashboard">
+      <div class="dashboard-context">
+        <span>Workspace</span><span aria-hidden="true">/</span><strong id="current-view">My tasks</strong>
+        <details class="actions-menu project-menu" id="project-actions" hidden>
+          <summary class="icon-button" aria-label="Project actions" title="Project actions"><svg aria-hidden="true"><use href="#icon-more"/></svg></summary>
+          <div class="actions-panel">
+            <button type="button" id="rename-project"><svg aria-hidden="true"><use href="#icon-edit"/></svg> Rename project</button>
+            <button type="button" class="destructive-action" id="delete-project"><svg aria-hidden="true"><use href="#icon-trash"/></svg> Delete project</button>
+          </div>
+        </details>
+      </div>
       <header class="dashboard-header">
-        <div>
-          <div class="eyebrow dashboard-label">PERSONAL WORKSPACE</div>
-          <h1>My tasks</h1>
-          <p class="muted" id="greeting"></p>
+        <div class="hero-intro">
+          <p class="eyebrow dashboard-label"><svg aria-hidden="true"><use href="#icon-spark"/></svg>YOUR WORKSPACE</p>
+          <h1 id="view-heading">My tasks</h1>
+          <p id="greeting"></p>
+          <button class="button hero-button" id="new-task" type="button"><svg aria-hidden="true"><use href="#icon-plus"/></svg> New task</button>
         </div>
-        <button class="button primary" id="new-task" type="button"><svg><use href="#icon-plus"/></svg> New task</button>
+        <div class="hero-progress">
+          <p class="eyebrow"><svg aria-hidden="true"><use href="#icon-done"/></svg> Progress</p>
+          <strong id="progress-total">—</strong>
+          <progress id="task-progress" aria-label="Task completion" max="1" value="0"></progress>
+        </div>
       </header>
-
-      <section class="stats" aria-label="Task totals">
-        <div class="stat"><span class="stat-icon violet"><svg><use href="#icon-list"/></svg></span><div><span>Total tasks</span><strong id="total-count">—</strong></div></div>
-        <div class="stat"><span class="stat-icon amber"><svg><use href="#icon-clock"/></svg></span><div><span>Open</span><strong id="open-count">—</strong></div></div>
-        <div class="stat"><span class="stat-icon green"><svg><use href="#icon-done"/></svg></span><div><span>Completed</span><strong id="completed-count">—</strong></div></div>
-      </section>
 
       <section class="task-panel" aria-labelledby="tasks-heading">
         <header class="panel-header">
-          <h2 id="tasks-heading">Task list</h2>
+          <div class="task-toolbar">
+            <h2 id="tasks-heading">Tasks</h2>
+            <label class="search"><svg aria-hidden="true"><use href="#icon-search"/></svg><input id="task-search" type="search" aria-label="Search tasks by title" placeholder="Search tasks…"></label>
+          </div>
           <div class="task-toolbar">
             <div class="segmented filters" aria-label="Filter tasks">
-              <button type="button" data-filter="all" aria-pressed="false">All</button>
-              <button type="button" data-filter="open" aria-pressed="true">Open</button>
-              <button type="button" data-filter="completed" aria-pressed="false">Completed</button>
+              <button type="button" data-filter="open" aria-pressed="true">Open <span class="filter-count" id="open-count">—</span></button>
+              <button type="button" data-filter="completed" aria-pressed="false">Completed <span class="filter-count" id="completed-count">—</span></button>
+              <button type="button" data-filter="all" aria-pressed="false">All <span class="filter-count" id="total-count">—</span></button>
             </div>
-            <label class="search"><svg><use href="#icon-search"/></svg><input id="task-search" type="search" aria-label="Search tasks by title" placeholder="Search tasks…"></label>
           </div>
         </header>
+        <form class="quick-add" id="quick-add">
+          <label class="sr-only" for="quick-title">Task title</label>
+          <input id="quick-title" name="title" maxlength="160" autocomplete="off" placeholder="What do you need to do?" required>
+          <button class="button secondary quick-details" id="quick-details" type="button">Add details</button>
+          <button class="button primary" type="submit"><svg aria-hidden="true"><use href="#icon-plus"/></svg> Add task</button>
+          <p id="quick-error" class="message error" role="alert" hidden></p>
+        </form>
         <p id="workspace-error" class="message error" role="alert" hidden></p>
-        <div class="list-state" id="list-state" role="status" hidden>
-          <span class="stat-icon violet"><svg><use href="#icon-list"/></svg></span>
-          <strong id="list-heading"></strong>
-          <p class="muted" id="list-detail"></p>
-          <button class="button secondary" id="retry-tasks" type="button" hidden>Retry</button>
+        <div class="list-state" id="list-state" hidden>
+          <span class="empty-icon"><svg aria-hidden="true"><use href="#icon-list"/></svg></span>
+          <div role="status"><strong id="list-heading"></strong><p class="muted" id="list-detail"></p></div>
+          <button class="button secondary" id="list-action" type="button" hidden></button>
         </div>
         <ul id="task-list" class="task-list" aria-label="Tasks"></ul>
       </section>
+      <p class="sr-only" id="task-announcement" role="status"></p>
+      <div class="task-feedback" id="task-feedback" hidden>
+        <svg aria-hidden="true"><use href="#icon-done"/></svg>
+        <span id="feedback-text"></span>
+        <button type="button" id="undo-task" hidden>Undo</button>
+        <button class="icon-button" type="button" id="close-feedback" aria-label="Dismiss notification"><svg aria-hidden="true"><use href="#icon-close"/></svg></button>
+      </div>
     </main>
   </div>
 
   <template id="task-row">
     <li class="task-row">
-      <button class="task-check" type="button"><svg><use href="#icon-check"/></svg></button>
+      <button class="task-check" data-task-action="complete" type="button"><svg aria-hidden="true"><use href="#icon-check"/></svg></button>
       <div class="task-text">
-        <strong class="task-title"></strong><p class="task-description"></p><small class="task-project" hidden></small>
+        <button class="task-title edit-task" data-task-action="title" type="button"></button>
+        <p class="task-description"></p><small class="task-project" hidden></small>
       </div>
-      <span class="task-badge"></span>
-      <div class="task-actions">
-        <button class="icon-button edit-task" type="button" title="Edit task"><svg><use href="#icon-edit"/></svg></button>
-        <button class="icon-button delete-task" type="button" title="Delete task"><svg><use href="#icon-trash"/></svg></button>
-      </div>
+      <span class="task-badge" hidden>Completed</span>
+      <details class="actions-menu task-menu">
+        <summary class="icon-button" data-task-action="menu"><svg aria-hidden="true"><use href="#icon-more"/></svg></summary>
+        <div class="actions-panel">
+          <button class="edit-task" data-task-action="edit" type="button"><svg aria-hidden="true"><use href="#icon-edit"/></svg> Edit task</button>
+          <button class="delete-task destructive-action" data-task-action="delete" type="button"><svg aria-hidden="true"><use href="#icon-trash"/></svg> Delete task</button>
+        </div>
+      </details>
     </li>
   </template>
 

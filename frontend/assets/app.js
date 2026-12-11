@@ -15,8 +15,12 @@ const projectDialog = $("#project-dialog");
 const deleteProjectDialog = $("#delete-project-dialog");
 const projectForm = $("#project-form");
 const projectFilter = $("#project-filter");
-const allTasks = $("#all-tasks");
+const projectList = $("#project-list");
+const workspaceLinks = document.querySelectorAll(".workspace-links [data-scope]");
 const taskProject = $("#task-project");
+const quickAdd = $("#quick-add");
+const quickTitle = $("#quick-title");
+const listAction = $("#list-action");
 const accountDialog = $("#account-dialog");
 const usernameDialog = $("#username-dialog");
 const forgotDialog = $("#forgot-dialog");
@@ -39,6 +43,8 @@ let googleCredential = null;
 let googleScript;
 let googleRender = 0;
 let resetToken = null;
+let quickSaving = false;
+let undoCompletion = null;
 const pendingTasks = new Set();
 
 function message(selector, text = "") {
@@ -89,6 +95,10 @@ function showAuth(error = "") {
   activeTask = null;
   activeProject = null;
   googleCredential = null;
+  quickSaving = false;
+  quickAdd.reset();
+  message("#quick-error");
+  taskFeedback();
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
   workspace.hidden = true;
   $("#boot-message").hidden = true;
@@ -102,8 +112,31 @@ function showAuth(error = "") {
 
 function chooseFilter(next) {
   filter = next;
-  filterButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.filter === next)));
+  writeView();
   renderTasks();
+}
+
+function restoreView() {
+  const params = new URLSearchParams(location.search);
+  const scope = params.get("project");
+  const status = params.get("status");
+  selectedProject = scope === "unassigned" || (scope && /^\d+$/.test(scope)) ? scope : "all";
+  filter = status === "completed" || status === "all" ? status : defaultTaskFilter;
+  if (listStatus === "ready" && /^\d+$/.test(selectedProject) && !currentProject()) {
+    selectedProject = "all";
+    writeView(true);
+  }
+}
+
+function writeView(replace = false) {
+  const url = new URL(location.href);
+  if (selectedProject === "all") url.searchParams.delete("project");
+  else url.searchParams.set("project", selectedProject);
+  if (filter === defaultTaskFilter) url.searchParams.delete("status");
+  else url.searchParams.set("status", filter);
+  if (url.href === location.href) return;
+  if (replace) history.replaceState(null, "", url);
+  else history.pushState(null, "", url);
 }
 
 function showWorkspace(profile) {
@@ -111,15 +144,13 @@ function showWorkspace(profile) {
   user = profile;
   tasks = [];
   projects = [];
-  selectedProject = "all";
   listStatus = "loading";
   $("#profile-name").textContent = profile.name;
   $("#profile-initials").textContent = profile.name.trim().split(/\s+/).slice(0, 2)
     .map((part) => Array.from(part)[0]).join("").toUpperCase() || "?";
-  $("#greeting").textContent = `Hi, ${profile.name}. Here’s what’s on your list.`;
   search.value = "";
   message("#workspace-error");
-  chooseFilter(defaultTaskFilter);
+  restoreView();
   authView.hidden = true;
   $("#boot-message").hidden = true;
   workspace.hidden = false;
@@ -130,8 +161,7 @@ async function loadWorkspace() {
   const session = user;
   listStatus = "loading";
   message("#workspace-error");
-  renderTasks();
-  renderProjects();
+  renderWorkspace();
   try {
     const [taskResult, projectResult] = await Promise.all([
       api("/tasks/all", { sessionRequired: true }),
@@ -141,13 +171,13 @@ async function loadWorkspace() {
     tasks = taskResult;
     projects = projectResult;
     listStatus = "ready";
+    restoreView();
   } catch (error) {
     if (session !== user) return;
     listStatus = "error";
     message("#workspace-error", error.message);
   }
-  renderTasks();
-  renderProjects();
+  renderWorkspace();
 }
 
 function visibleTasks(scopedTasks) {
@@ -159,27 +189,122 @@ function visibleTasks(scopedTasks) {
   });
 }
 
+function sortedProjects() {
+  return [...projects].sort((first, second) => first.name.localeCompare(second.name));
+}
+
 function projectOptions() {
-  return [...projects]
-    .sort((first, second) => first.name.localeCompare(second.name))
-    .map((project) => new Option(project.name, String(project.id)));
+  return sortedProjects().map((project) => new Option(project.name, String(project.id)));
+}
+
+function currentProject() {
+  return projects.find((project) => String(project.id) === selectedProject);
 }
 
 function renderProjects() {
+  const focused = document.activeElement?.closest("#project-list button")?.dataset.scope;
+  const ready = listStatus === "ready";
   projectFilter.replaceChildren(
-    new Option("All tasks", "all"),
+    new Option("My tasks", "all"),
     new Option("Unassigned", "unassigned"),
     ...projectOptions(),
   );
   projectFilter.value = selectedProject;
-  const ready = listStatus === "ready";
-  allTasks.disabled = !ready;
-  allTasks.setAttribute("aria-pressed", String(selectedProject === "all"));
   projectFilter.disabled = !ready;
   $("#new-project").disabled = !ready;
-  const selected = ready && projects.some((project) => String(project.id) === selectedProject);
-  $("#rename-project").hidden = !selected;
-  $("#delete-project").hidden = !selected;
+  $("#no-projects").hidden = !ready || projects.length > 0;
+  workspaceLinks.forEach((button) => {
+    button.disabled = !ready;
+    button.setAttribute("aria-pressed", String(button.dataset.scope === selectedProject));
+  });
+
+  const openCounts = new Map();
+  for (const task of tasks) {
+    if (!task.is_completed) openCounts.set(task.project_id, (openCounts.get(task.project_id) || 0) + 1);
+  }
+  const projectButtons = sortedProjects().map((project) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    const dot = document.createElement("span");
+    const name = document.createElement("span");
+    const count = document.createElement("span");
+    button.type = "button";
+    button.className = "sidebar-task-link";
+    button.dataset.scope = String(project.id);
+    button.disabled = !ready;
+    button.setAttribute("aria-pressed", String(button.dataset.scope === selectedProject));
+    dot.className = "project-dot";
+    dot.dataset.tone = String(project.id % 4);
+    dot.setAttribute("aria-hidden", "true");
+    name.className = "project-name";
+    name.textContent = project.name;
+    count.className = "project-nav-count";
+    count.textContent = openCounts.get(project.id) || 0;
+    count.setAttribute("aria-hidden", "true");
+    count.title = `${count.textContent} open tasks`;
+    button.append(dot, name, count);
+    item.append(button);
+    return item;
+  });
+  projectList.replaceChildren(...projectButtons);
+  if (focused) projectButtons.find((item) => item.firstElementChild.dataset.scope === focused)?.firstElementChild.focus();
+
+  const selected = currentProject();
+  const unassigned = selectedProject === "unassigned";
+  const title = selected?.name || (unassigned ? "Unassigned" : "My tasks");
+  $("#view-heading").textContent = title;
+  $("#current-view").textContent = title;
+  const projectActions = $("#project-actions");
+  projectActions.hidden = !ready || !selected;
+  if (projectActions.hidden) projectActions.open = false;
+  if (selected) $("#greeting").textContent = "Everything you’re working on in this project.";
+  else if (unassigned) $("#greeting").textContent = "Tasks that haven’t been assigned to a project yet.";
+  else $("#greeting").textContent = `Hi, ${user.name}. Here’s what’s on your list.`;
+}
+
+function renderWorkspace() {
+  renderProjects();
+  renderTasks();
+}
+
+function renderListState(listsEmpty, shownCount) {
+  $("#list-state").hidden = shownCount > 0;
+  if (shownCount > 0) return;
+
+  let title = "No tasks here yet";
+  let detail = "Add a task to get started.";
+  let action = "add";
+  let label = "Add a task";
+  if (listStatus === "loading") {
+    title = "Loading your tasks…";
+    detail = "";
+    action = null;
+  } else if (listStatus === "error") {
+    title = "Couldn’t load your tasks";
+    detail = "Try loading your workspace again.";
+    action = "retry";
+    label = "Try again";
+  } else if (search.value.trim()) {
+    title = "No matching tasks";
+    detail = "Clear your search to see the tasks in this view.";
+    action = "clear";
+    label = "Clear search";
+  } else if (!listsEmpty && filter === "open") {
+    title = "All caught up";
+    detail = "There are no open tasks in this view.";
+    action = "completed";
+    label = "View completed";
+  } else if (!listsEmpty && filter === "completed") {
+    title = "No completed tasks yet";
+    detail = "Tasks will appear here when you complete them.";
+    action = "open";
+    label = "View open tasks";
+  }
+  $("#list-heading").textContent = title;
+  $("#list-detail").textContent = detail;
+  listAction.hidden = !action;
+  listAction.dataset.action = action || "";
+  listAction.textContent = label;
 }
 
 function renderTasks() {
@@ -191,25 +316,22 @@ function renderTasks() {
   $("#total-count").textContent = ready ? scoped.length : "—";
   $("#open-count").textContent = ready ? scoped.length - completed : "—";
   $("#completed-count").textContent = ready ? completed : "—";
+  $("#progress-total").textContent = ready ? `${completed} of ${scoped.length} complete` : "—";
+  const progress = $("#task-progress");
+  progress.max = Math.max(scoped.length, 1);
+  progress.value = completed;
   $("#new-task").disabled = !ready;
+  quickAdd.hidden = !ready;
+  quickAdd.querySelectorAll("button").forEach((button) => { button.disabled = !ready || quickSaving; });
+  quickTitle.readOnly = quickSaving;
+  filterButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.filter === filter)));
 
   const shown = ready ? visibleTasks(scoped) : [];
-  $("#list-state").hidden = shown.length > 0;
-  $("#retry-tasks").hidden = listStatus !== "error";
-  if (listStatus === "loading") {
-    $("#list-heading").textContent = "Loading your tasks…";
-    $("#list-detail").textContent = "";
-  } else if (listStatus === "error") {
-    $("#list-heading").textContent = "Couldn’t load your tasks";
-    $("#list-detail").textContent = "Try loading your list again.";
-  } else {
-    const filtered = scoped.length > 0;
-    $("#list-heading").textContent = filtered ? "No matching tasks" : "Your list is clear";
-    $("#list-detail").textContent = filtered ? "Try another search or filter." : "Add a task to this view to get started.";
-  }
+  renderListState(scoped.length === 0, shown.length);
 
   const focused = document.activeElement?.closest(".task-row");
-  const focusedButton = document.activeElement?.classList[0];
+  const action = document.activeElement?.dataset.taskAction;
+  const rowIndex = focused ? [...taskList.children].indexOf(focused) : -1;
   const rows = shown.map((task) => {
     const row = $("#task-row").content.firstElementChild.cloneNode(true);
     row.dataset.taskId = task.id;
@@ -222,11 +344,12 @@ function renderTasks() {
     const project = projects.find((entry) => entry.id === task.project_id);
     projectLabel.textContent = project?.name || "";
     projectLabel.hidden = !project || selectedProject !== "all";
-    row.querySelector(".task-badge").textContent = task.is_completed ? "Completed" : "Open";
+    row.querySelector(".task-badge").hidden = !task.is_completed;
     const check = row.querySelector(".task-check");
     check.setAttribute("aria-label", `Completed: ${task.title}`);
     check.setAttribute("aria-pressed", String(task.is_completed));
-    row.querySelector(".edit-task").setAttribute("aria-label", `Edit ${task.title}`);
+    row.querySelector(".task-menu summary").setAttribute("aria-label", `More actions for ${task.title}`);
+    row.querySelector('[data-task-action="edit"]').setAttribute("aria-label", `Edit ${task.title}`);
     row.querySelector(".delete-task").setAttribute("aria-label", `Delete ${task.title}`);
     if (pendingTasks.has(task.id)) {
       row.querySelectorAll("button").forEach((button) => button.setAttribute("aria-disabled", "true"));
@@ -236,7 +359,9 @@ function renderTasks() {
   taskList.replaceChildren(...rows);
   if (focused) {
     const row = rows.find((element) => element.dataset.taskId === focused.dataset.taskId);
-    const control = row?.querySelector(`.${focusedButton}`) || $(`[data-filter="${filter}"]`);
+    if (row && focused.querySelector("details").open) row.querySelector("details").open = true;
+    const closest = rows[Math.min(rowIndex, rows.length - 1)];
+    const control = row?.querySelector(`[data-task-action="${action}"]`) || closest?.querySelector(".task-check") || quickTitle;
     control.focus();
   }
 }
@@ -254,6 +379,8 @@ function openTask(task = null) {
   if (task) {
     taskForm.elements.title.value = task.title;
     taskForm.elements.description.value = task.description;
+  } else {
+    taskForm.elements.title.value = quickTitle.value;
   }
   taskProject.replaceChildren(new Option("Unassigned", ""), ...projectOptions());
   const projectId = task ? task.project_id : selectedProject;
@@ -265,22 +392,35 @@ function replaceTask(updated) {
   tasks = tasks.map((task) => task.id === updated.id ? updated : task);
 }
 
-async function toggleTask(task) {
+function taskFeedback(text = "", undo = null) {
+  undoCompletion = undo;
+  $("#task-feedback").hidden = !text;
+  $("#feedback-text").textContent = text;
+  $("#task-announcement").textContent = text;
+  $("#undo-task").hidden = !undo;
+}
+
+async function setTaskCompletion(task, completed, undoing = false) {
   const session = user;
   pendingTasks.add(task.id);
   renderTasks();
   message("#workspace-error");
   try {
     const updated = await api(`/tasks/${task.id}`, {
-      method: "PATCH", body: { is_completed: !task.is_completed }, sessionRequired: true,
+      method: "PATCH", body: { is_completed: completed }, sessionRequired: true,
     });
-    if (session === user) replaceTask(updated);
+    if (session !== user) return;
+    replaceTask(updated);
+    taskFeedback(completed ? "Task completed." : "Task reopened.", undoing ? null : {
+      taskId: task.id,
+      previous: task.is_completed,
+    });
   } catch (error) {
     if (session === user) message("#workspace-error", error.message);
   } finally {
     if (session === user) {
       pendingTasks.delete(task.id);
-      renderTasks();
+      renderWorkspace();
     }
   }
 }
@@ -291,12 +431,92 @@ taskList.addEventListener("click", (event) => {
   const id = Number(button.closest(".task-row").dataset.taskId);
   const task = tasks.find((entry) => entry.id === id);
   if (!task || pendingTasks.has(id)) return;
-  if (button.matches(".task-check")) return toggleTask(task);
+  if (button.matches(".task-check")) return setTaskCompletion(task, !task.is_completed);
+  const menu = button.closest("details");
+  if (menu) {
+    menu.open = false;
+    menu.querySelector("summary").focus();
+  }
   if (button.matches(".edit-task")) return openTask(task);
   activeTask = task;
   $("#delete-description").textContent = `“${task.title}” will be permanently removed from your list.`;
   message("#delete-error");
   deleteDialog.showModal();
+});
+
+$("#undo-task").addEventListener("click", async (event) => {
+  if (!undoCompletion) return;
+  const task = tasks.find((entry) => entry.id === undoCompletion.taskId);
+  if (!task || pendingTasks.has(task.id)) return;
+  const button = event.currentTarget;
+  const hadFocus = button === document.activeElement;
+  button.disabled = true;
+  try {
+    await setTaskCompletion(task, undoCompletion.previous, true);
+  } finally {
+    button.disabled = false;
+    if (hadFocus && !workspace.hidden && document.activeElement === document.body) {
+      if (undoCompletion) button.focus();
+      else quickTitle.focus();
+    }
+  }
+});
+
+$("#close-feedback").addEventListener("click", () => {
+  taskFeedback();
+  quickTitle.focus();
+});
+
+function focusQuickAdd() {
+  quickTitle.focus();
+}
+
+quickAdd.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (quickSaving) return;
+  const title = quickTitle.value.trim();
+  if (!title) {
+    message("#quick-error", "Enter a task title.");
+    return;
+  }
+  const scope = selectedProject;
+  const session = user;
+  quickSaving = true;
+  message("#quick-error");
+  renderTasks();
+  try {
+    const body = { title, description: "", project_id: currentProject()?.id ?? null };
+    const task = await api("/tasks/create", { method: "POST", body, sessionRequired: true });
+    if (session !== user) return;
+    tasks = [task, ...tasks];
+    quickAdd.reset();
+    if (scope === selectedProject) {
+      search.value = "";
+      if (filter === "completed") chooseFilter(defaultTaskFilter);
+      if (document.activeElement === document.body) focusQuickAdd();
+    }
+    taskFeedback("Task added.");
+  } catch (error) {
+    if (session === user) message("#quick-error", error.message);
+  } finally {
+    if (session === user) {
+      quickSaving = false;
+      renderWorkspace();
+    }
+  }
+});
+
+listAction.addEventListener("click", () => {
+  const action = listAction.dataset.action;
+  if (action === "retry") return loadWorkspace();
+  if (action === "add") return focusQuickAdd();
+  if (action === "clear") {
+    search.value = "";
+    search.focus();
+    return renderTasks();
+  }
+  chooseFilter(action);
+  $(`[data-filter="${filter}"]`).focus();
 });
 
 taskForm.addEventListener("submit", async (event) => {
@@ -313,9 +533,14 @@ taskForm.addEventListener("submit", async (event) => {
     });
     if (session !== user) return;
     if (editing) replaceTask(task);
-    else tasks = [task, ...tasks];
+    else {
+      tasks = [task, ...tasks];
+      quickAdd.reset();
+    }
     taskDialog.close();
-    renderTasks();
+    if (!editing && filter === "completed") chooseFilter(defaultTaskFilter);
+    taskFeedback(editing ? "Task updated." : "Task added.");
+    renderWorkspace();
   } catch (error) {
     if (session === user) message("#task-error", error.message);
   } finally {
@@ -334,7 +559,8 @@ deleteForm.addEventListener("submit", async (event) => {
     if (session !== user) return;
     tasks = tasks.filter((task) => task.id !== id);
     deleteDialog.close();
-    renderTasks();
+    taskFeedback("Task deleted.");
+    renderWorkspace();
   } catch (error) {
     if (session === user) message("#delete-error", error.message);
   } finally {
@@ -344,8 +570,8 @@ deleteForm.addEventListener("submit", async (event) => {
 
 function selectProject(project) {
   selectedProject = project;
-  renderProjects();
-  renderTasks();
+  writeView();
+  renderWorkspace();
 }
 
 function openProject(project = null) {
@@ -358,15 +584,30 @@ function openProject(project = null) {
 }
 
 projectFilter.addEventListener("change", () => selectProject(projectFilter.value));
-allTasks.addEventListener("click", () => selectProject("all"));
+workspaceLinks.forEach((button) => {
+  button.addEventListener("click", () => selectProject(button.dataset.scope));
+});
+projectList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-scope]");
+  if (button) selectProject(button.dataset.scope);
+});
+window.addEventListener("popstate", () => {
+  if (!user) return;
+  restoreView();
+  renderWorkspace();
+});
 $("#new-project").addEventListener("click", () => openProject());
 $("#rename-project").addEventListener("click", () => {
-  const project = projects.find((entry) => String(entry.id) === selectedProject);
+  const project = currentProject();
+  $("#project-actions").open = false;
+  $("#project-actions summary").focus();
   if (project) openProject(project);
 });
 $("#delete-project").addEventListener("click", () => {
-  activeProject = projects.find((entry) => String(entry.id) === selectedProject);
+  activeProject = currentProject();
   if (!activeProject) return;
+  $("#project-actions").open = false;
+  $("#project-actions summary").focus();
   message("#delete-project-error");
   $("#delete-project-description").textContent = `Delete “${activeProject.name}”? Its tasks will be kept under Unassigned.`;
   deleteProjectDialog.showModal();
@@ -409,7 +650,8 @@ $("#delete-project-form").addEventListener("submit", async (event) => {
     tasks = tasks.map((task) => task.project_id === id ? { ...task, project_id: null } : task);
     deleteProjectDialog.close();
     selectProject("unassigned");
-    projectFilter.focus();
+    if (projectFilter.offsetParent) projectFilter.focus();
+    else $('.workspace-links [data-scope="unassigned"]').focus();
   } catch (error) {
     if (session === user) message("#delete-project-error", error.message);
   } finally {
@@ -759,7 +1001,12 @@ $("#logout").addEventListener("click", async (event) => {
   button.disabled = true;
   try {
     await api("/users/session", { method: "DELETE" });
-    if (user) showAuth();
+    if (user) {
+      selectedProject = "all";
+      filter = defaultTaskFilter;
+      writeView(true);
+      showAuth();
+    }
   } catch (error) {
     message("#workspace-error", error.message);
   } finally {
@@ -769,8 +1016,8 @@ $("#logout").addEventListener("click", async (event) => {
 
 $("#login-tab").addEventListener("click", () => showMode(false));
 $("#register-tab").addEventListener("click", () => showMode(true));
-$("#new-task").addEventListener("click", () => openTask());
-$("#retry-tasks").addEventListener("click", loadWorkspace);
+$("#new-task").addEventListener("click", focusQuickAdd);
+$("#quick-details").addEventListener("click", () => openTask());
 $("#open-account").addEventListener("click", openAccount);
 accountDialog.addEventListener("close", () => {
   if (user) googleRender++;
@@ -780,6 +1027,19 @@ accountDialog.addEventListener("close", () => {
 });
 search.addEventListener("input", renderTasks);
 filterButtons.forEach((button) => button.addEventListener("click", () => chooseFilter(button.dataset.filter)));
+document.addEventListener("click", (event) => {
+  document.querySelectorAll(".actions-menu[open]").forEach((menu) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const menu = event.target.closest(".actions-menu[open]");
+  if (!menu) return;
+  event.preventDefault();
+  menu.open = false;
+  menu.querySelector("summary").focus();
+});
 document.querySelectorAll("[data-close]").forEach((button) => {
   button.addEventListener("click", () => button.closest("dialog").close());
 });
