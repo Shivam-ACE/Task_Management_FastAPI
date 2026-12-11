@@ -98,7 +98,18 @@
       <span class="wordmark"><span class="brand-icon"><svg><use href="#icon-check"/></svg></span>Taskboard</span>
       <div class="sidebar-content">
         <p class="eyebrow sidebar-label">WORKSPACE</p>
-        <div class="nav-current"><svg><use href="#icon-grid"/></svg> My tasks</div>
+        <button type="button" class="sidebar-task-link" id="all-tasks" aria-pressed="true"><svg><use href="#icon-grid"/></svg> My tasks</button>
+        <section class="sidebar-projects" aria-label="Projects">
+          <div class="project-picker">
+            <label class="eyebrow" for="project-filter">Projects</label>
+            <select id="project-filter"></select>
+          </div>
+          <div class="project-actions">
+            <button type="button" class="button secondary" id="new-project"><svg><use href="#icon-plus"/></svg> New project</button>
+            <button type="button" class="button secondary" id="rename-project" hidden>Rename</button>
+            <button type="button" class="button secondary" id="delete-project" hidden>Delete project</button>
+          </div>
+        </section>
       </div>
       <div class="sidebar-footer">
         <button class="profile-button" id="open-account" type="button" aria-label="Account settings">
@@ -129,21 +140,10 @@
       <section class="task-panel" aria-labelledby="tasks-heading">
         <header class="panel-header">
           <h2 id="tasks-heading">Task list</h2>
-          <div class="project-bar">
-            <div class="project-picker">
-              <label for="project-filter">Projects</label>
-              <select id="project-filter"></select>
-            </div>
-            <div class="project-actions">
-              <button type="button" class="button secondary" id="new-project"><svg><use href="#icon-plus"/></svg> New project</button>
-              <button type="button" class="button secondary" id="rename-project" hidden>Rename</button>
-              <button type="button" class="button secondary" id="delete-project" hidden>Delete project</button>
-            </div>
-          </div>
           <div class="task-toolbar">
             <div class="segmented filters" aria-label="Filter tasks">
-              <button type="button" data-filter="all" aria-pressed="true">All</button>
-              <button type="button" data-filter="open" aria-pressed="false">Open</button>
+              <button type="button" data-filter="all" aria-pressed="false">All</button>
+              <button type="button" data-filter="open" aria-pressed="true">Open</button>
               <button type="button" data-filter="completed" aria-pressed="false">Completed</button>
             </div>
             <label class="search"><svg><use href="#icon-search"/></svg><input id="task-search" type="search" aria-label="Search tasks by title" placeholder="Search tasks…"></label>

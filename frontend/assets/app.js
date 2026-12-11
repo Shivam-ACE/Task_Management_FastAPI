@@ -15,6 +15,7 @@ const projectDialog = $("#project-dialog");
 const deleteProjectDialog = $("#delete-project-dialog");
 const projectForm = $("#project-form");
 const projectFilter = $("#project-filter");
+const allTasks = $("#all-tasks");
 const taskProject = $("#task-project");
 const accountDialog = $("#account-dialog");
 const usernameDialog = $("#username-dialog");
@@ -29,7 +30,8 @@ let tasks = [];
 let projects = [];
 let selectedProject = "all";
 let listStatus = "loading";
-let filter = "all";
+const defaultTaskFilter = "open";
+let filter = defaultTaskFilter;
 let activeTask = null;
 let activeProject = null;
 let authPending = false;
@@ -117,7 +119,7 @@ function showWorkspace(profile) {
   $("#greeting").textContent = `Hi, ${profile.name}. Here’s what’s on your list.`;
   search.value = "";
   message("#workspace-error");
-  chooseFilter("all");
+  chooseFilter(defaultTaskFilter);
   authView.hidden = true;
   $("#boot-message").hidden = true;
   workspace.hidden = false;
@@ -171,6 +173,8 @@ function renderProjects() {
   );
   projectFilter.value = selectedProject;
   const ready = listStatus === "ready";
+  allTasks.disabled = !ready;
+  allTasks.setAttribute("aria-pressed", String(selectedProject === "all"));
   projectFilter.disabled = !ready;
   $("#new-project").disabled = !ready;
   const selected = ready && projects.some((project) => String(project.id) === selectedProject);
@@ -354,6 +358,7 @@ function openProject(project = null) {
 }
 
 projectFilter.addEventListener("change", () => selectProject(projectFilter.value));
+allTasks.addEventListener("click", () => selectProject("all"));
 $("#new-project").addEventListener("click", () => openProject());
 $("#rename-project").addEventListener("click", () => {
   const project = projects.find((entry) => String(entry.id) === selectedProject);
